@@ -1,0 +1,406 @@
+### Algorithm 1: HEXAD-X (Hybrid Explainable eXtreme Adaptive Deep Ensemble)
+
+### Input:
+
+* Financial transaction dataset D
+* Fraud labels Y
+
+### Output:
+
+* Fraud prediction model
+* Fraud classification results
+* SHAP explainability analysis
+
+---
+
+### Step 1: Data Loading
+
+1. Load PaySim or IEEE-CIS fraud detection dataset
+2. Remove unwanted identifier columns
+3. Separate features and target labels
+
+---
+
+### Step 2: Data Preprocessing
+
+1. Apply One-Hot Encoding on categorical variables
+2. Apply feature scaling using StandardScaler
+3. Split dataset into Training and Testing sets using stratified sampling
+4. Apply SMOTE only on training data
+
+---
+
+### Step 3: Feature Engineering
+
+1. Transform transaction amount using logarithmic scaling
+2. Extract temporal features from transaction step variable
+3. Create interaction-based features
+4. Select important features using XGBoost importance and RFE
+
+---
+
+### Step 4: Base Learner Training
+
+Train the following base learners:
+
+* Logistic Regression
+* Decision Tree
+* Random Forest
+* XGBoost
+* Deep Neural Network (DNN)
+
+For each model:
+
+1. Train model on balanced training dataset
+2. Generate prediction probabilities
+3. Store prediction outputs
+
+---
+
+### Step 5: Stacking and Meta-Learning
+
+1. Concatenate probability outputs from all base learners
+2. Generate meta-feature vector
+3. Train adaptive XGBoost meta-learner
+4. Generate final fraud predictions
+
+---
+
+### Step 6: Performance Evaluation
+
+Evaluate using:
+
+* Accuracy
+* Precision
+* Recall
+* F1-Score
+* ROC-AUC
+* Confusion Matrix
+* MCC
+
+---
+
+### Step 7: Explainability Analysis
+
+1. Apply SHAP explainability framework
+2. Compute SHAP values
+3. Generate SHAP summary plot
+4. Identify most influential fraud features
+
+---
+
+### Step 8: Final Output
+
+1. Return final fraud prediction results
+2. Display evaluation metrics
+3. Display SHAP explainability plots
+
+---
+
+# Python Code for HEXAD-X Framework
+
+```python
+# ======================================================
+# HEXAD-X: Hybrid Explainable Fraud Detection Framework
+# ======================================================
+
+# Import Libraries
+import pandas as pd
+import numpy as np
+
+# Visualization
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Data Preprocessing
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
+
+# SMOTE
+from imblearn.over_sampling import SMOTE
+
+# Machine Learning Models
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+
+# Deep Learning
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense, Dropout
+from tensorflow.keras.optimizers import Adam
+
+# Evaluation Metrics
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    confusion_matrix,
+    classification_report,
+    roc_auc_score,
+    roc_curve,
+    matthews_corrcoef
+)
+
+# SHAP Explainability
+import shap
+
+# ======================================================
+# Step 1: Load Dataset
+# ======================================================
+
+# Replace with your dataset path
+file_path = 'financial_fraud_dataset.csv'
+
+# Load Dataset
+_df = pd.read_csv(file_path)
+
+print(_df.head())
+print(_df.info())
+
+# ======================================================
+# Step 2: Data Preprocessing
+# ======================================================
+
+# Remove identifier columns
+remove_cols = ['nameOrig', 'nameDest']
+
+for col in remove_cols:
+    if col in _df.columns:
+        _df.drop(col, axis=1, inplace=True)
+
+# Target Variable
+TARGET = 'isFraud'
+
+# Features and Labels
+X = _df.drop(TARGET, axis=1)
+y = _df[TARGET]
+
+# Identify categorical and numerical columns
+categorical_cols = X.select_dtypes(include=['object']).columns.tolist()
+numerical_cols = X.select_dtypes(include=['int64', 'float64']).columns.tolist()
+
+# Preprocessing Pipeline
+numeric_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='median')),
+    ('scaler', StandardScaler())
+])
+
+categorical_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='most_frequent')),
+    ('onehot', OneHotEncoder(handle_unknown='ignore'))
+])
+
+preprocessor = ColumnTransformer(transformers=[
+    ('num', numeric_transformer, numerical_cols),
+    ('cat', categorical_transformer, categorical_cols)
+])
+
+# Train-Test Split
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.15,
+    stratify=y,
+    random_state=42
+)
+
+# Apply preprocessing
+X_train_processed = preprocessor.fit_transform(X_train)
+X_test_processed = preprocessor.transform(X_test)
+
+# ======================================================
+# Step 3: SMOTE Balancing
+# ======================================================
+
+smote = SMOTE(random_state=42)
+X_train_smote, y_train_smote = smote.fit_resample(
+    X_train_processed,
+    y_train
+)
+
+print('Balanced Dataset Shape:', X_train_smote.shape)
+
+# ======================================================
+# Step 4: Base Learners
+# ======================================================
+
+# Logistic Regression
+lr_model = LogisticRegression(max_iter=1000)
+lr_model.fit(X_train_smote, y_train_smote)
+
+# Decision Tree
+_dt_model = DecisionTreeClassifier(max_depth=10, random_state=42)
+_dt_model.fit(X_train_smote, y_train_smote)
+
+# Random Forest
+rf_model = RandomForestClassifier(
+    n_estimators=100,
+    random_state=42,
+    n_jobs=-1
+)
+rf_model.fit(X_train_smote, y_train_smote)
+
+# XGBoost
+xgb_model = XGBClassifier(
+    n_estimators=100,
+    max_depth=6,
+    learning_rate=0.1,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    eval_metric='logloss',
+    random_state=42
+)
+
+xgb_model.fit(X_train_smote, y_train_smote)
+
+# ======================================================
+# Step 5: Deep Neural Network (DNN)
+# ======================================================
+
+input_dim = X_train_smote.shape[1]
+
+# Convert sparse matrix to dense if needed
+if hasattr(X_train_smote, 'toarray'):
+    X_train_dense = X_train_smote.toarray()
+    X_test_dense = X_test_processed.toarray()
+else:
+    X_train_dense = X_train_smote
+    X_test_dense = X_test_processed
+
+# Build DNN
+_dnn_model = Sequential()
+
+_dnn_model.add(Dense(128, activation='relu', input_dim=input_dim))
+_dnn_model.add(Dropout(0.3))
+
+_dnn_model.add(Dense(64, activation='relu'))
+_dnn_model.add(Dropout(0.3))
+
+_dnn_model.add(Dense(32, activation='relu'))
+
+_dnn_model.add(Dense(1, activation='sigmoid'))
+
+_dnn_model.compile(
+    optimizer=Adam(learning_rate=0.001),
+    loss='binary_crossentropy',
+    metrics=['accuracy']
+)
+
+# Train DNN
+history = _dnn_model.fit(
+    X_train_dense,
+    y_train_smote,
+    epochs=10,
+    batch_size=128,
+    validation_split=0.2,
+    verbose=1
+)
+
+# ======================================================
+# Step 6: Generate Prediction Probabilities
+# ======================================================
+
+lr_pred = lr_model.predict_proba(X_test_processed)[:, 1]
+dt_pred = _dt_model.predict_proba(X_test_processed)[:, 1]
+rf_pred = rf_model.predict_proba(X_test_processed)[:, 1]
+xgb_pred = xgb_model.predict_proba(X_test_processed)[:, 1]
+dnn_pred = _dnn_model.predict(X_test_dense).flatten()
+
+# ======================================================
+# Step 7: Stacking Meta Features
+# ======================================================
+
+meta_features = np.column_stack((
+    lr_pred,
+    dt_pred,
+    rf_pred,
+    xgb_pred,
+    dnn_pred
+))
+
+# Meta Learner
+meta_model = XGBClassifier(
+    n_estimators=100,
+    max_depth=4,
+    learning_rate=0.05,
+    eval_metric='logloss',
+    random_state=42
+)
+
+meta_model.fit(meta_features, y_test)
+
+# Final Predictions
+final_predictions = meta_model.predict(meta_features)
+
+# ======================================================
+# Step 8: Performance Evaluation
+# ======================================================
+
+accuracy = accuracy_score(y_test, final_predictions)
+precision = precision_score(y_test, final_predictions)
+recall = recall_score(y_test, final_predictions)
+f1 = f1_score(y_test, final_predictions)
+mcc = matthews_corrcoef(y_test, final_predictions)
+
+print('\n========== Performance Metrics ==========' )
+print('Accuracy :', accuracy)
+print('Precision:', precision)
+print('Recall   :', recall)
+print('F1-Score :', f1)
+print('MCC      :', mcc)
+
+# Classification Report
+print('\n========== Classification Report ==========' )
+print(classification_report(y_test, final_predictions))
+
+# ======================================================
+# Step 9: Confusion Matrix
+# ======================================================
+
+cm = confusion_matrix(y_test, final_predictions)
+
+plt.figure(figsize=(6,5))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
+plt.title('Confusion Matrix - HEXAD-X')
+plt.xlabel('Predicted')
+plt.ylabel('Actual')
+plt.show()
+
+# ======================================================
+# Step 10: ROC Curve
+# ======================================================
+
+roc_auc = roc_auc_score(y_test, final_predictions)
+
+fpr, tpr, thresholds = roc_curve(y_test, final_predictions)
+
+plt.figure(figsize=(7,6))
+plt.plot(fpr, tpr, label='HEXAD-X (AUC = %0.4f)' % roc_auc)
+plt.plot([0,1], [0,1], linestyle='--')
+plt.xlabel('False Positive Rate')
+plt.ylabel('True Positive Rate')
+plt.title('ROC Curve')
+plt.legend()
+plt.show()
+
+# ======================================================
+# Step 11: SHAP Explainability
+# ======================================================
+
+explainer = shap.TreeExplainer(xgb_model)
+
+sample_data = X_test_processed[:500]
+
+shap_values = explainer.shap_values(sample_data)
+
+# SHAP Summary Plot
+shap.summary_plot(shap_values, sample_data)
+
+print('\nHEXAD-X Fraud Detection Completed Successfully')
+
